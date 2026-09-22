@@ -32,7 +32,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test test/usage-history.test.mjs",
+    "test": "node --test test/usage-history.test.mjs test/usage-service.test.mjs",
     "test:client-boot": "node test/client-boot.test.mjs",
     "test:standalone": "node test/standalone.test.mjs",
     "verify": "node scripts/verify-install.mjs"

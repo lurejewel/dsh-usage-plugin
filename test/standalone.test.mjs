@@ -85,6 +85,38 @@ async function hit(pathname, label) {
   }
 }
 
+// 4) The stats route must not block the server. Its scan runs in a worker; if it
+//    ever ran inline, every other request would stall behind it for seconds —
+//    which is exactly what makes dsh-remote's 2s bridge watchdog kill the tunnel.
+{
+  let settled = false;
+  const statsPromise = fetch(`http://127.0.0.1:${port}/api/dsh-usage/stats?fresh=1`, { cache: 'no-store' })
+    .then((r) => r.json())
+    .finally(() => { settled = true; });
+  let probes = 0;
+  let slowest = 0;
+  while (!settled && probes < 60) {
+    const t0 = Date.now();
+    const r = await fetch(`http://127.0.0.1:${port}/api/dsh-usage/nope`, { cache: 'no-store' });
+    await r.arrayBuffer();
+    slowest = Math.max(slowest, Date.now() - t0);
+    probes++;
+  }
+  const j = await statsPromise;
+  const ok = j && j.ok && Array.isArray(j.usage && j.usage.days);
+  console.log(`[concurrency] ${probes} unrelated requests served while the scan ran, slowest ${slowest}ms`);
+  if (!ok) {
+    failures++;
+  } else if (probes < 3) {
+    console.log('  (scan finished too fast to observe concurrency — skipped)');
+  } else if (slowest > 1500) {
+    console.log(`  FAIL: the server stalled ${slowest}ms behind the scan — the scan is not off the event loop`);
+    failures++;
+  } else {
+    console.log('  server stayed responsive during the scan ✅');
+  }
+}
+
 await ctx.fiber.dispose();
 console.log(failures === 0 ? '\nSTANDALONE E2E PASS ✅' : `\nSTANDALONE E2E FAIL (${failures}) ❌`);
 process.exit(failures === 0 ? 0 : 1);

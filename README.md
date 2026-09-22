@@ -50,7 +50,7 @@ The verifier ships with the package, so an npm install can run it from `~/.dsh/p
 ### Alternatives
 
 - **From GitHub**: `dsh plugin --profile web add github:lurejewel/dsh-usage-plugin`
-- **From a release tarball**: `dsh plugin --profile web add https://github.com/lurejewel/dsh-usage-plugin/archive/refs/tags/v0.1.3.tar.gz`
+- **From a release tarball**: `dsh plugin --profile web add https://github.com/lurejewel/dsh-usage-plugin/archive/refs/tags/v0.1.4.tar.gz`
 - **From a local checkout** (development): run the same command from inside this repo. Quote the path: `dsh plugin` forwards its arguments to pnpm through a shell without quoting them, so an unquoted path containing spaces is split into several package specs — `D:\Software\DeepSeek Harness\dsh-usage-plugin` becomes `link:D:/Software/DeepSeek` plus a phantom `Harness\dsh-usage-plugin` dependency, and the plugin is dropped from `dsh.profile.bundles`:
 
 ```sh
@@ -86,10 +86,11 @@ lib/usage-history.js  Session-log reader (zstd frame scan + per-step dedup + dai
 ```
 
 - `GET /api/dsh-usage/balance` — live official balance (server-side call, key never leaves the server).
-- `GET /api/dsh-usage/stats?days=N` — balance + usage history; `N` defaults to 7, clamped to 1–90.
+- `GET /api/dsh-usage/stats?days=N&fresh=1` — balance + usage history; `N` defaults to 7, clamped to 1–90. `fresh=1` bypasses the short result cache (the panel's refresh button sends it).
 
 Implementation notes worth knowing:
 
+- **The session scan runs in a worker thread** (`usage-service.js`), never on the server's event loop. It reads and inflates every artifact — seconds of synchronous work on a large history — and running that inline stalls the entire harness web server. That is not merely slow: anything that health-checks the server over HTTP reads the stall as "server down". (`dsh-remote`'s bridge watchdog probes `http://127.0.0.1:3080/` with a **2s** timeout and kills the tunnel when it fails, so an inline scan visibly kills and restarts the remote bridge on every panel click.) Results are cached for 15s and concurrent requests share one scan.
 - DSH session logs (`session.<generation>.jsonl.zstd`) are **multiple concatenated zstd frames** (one frame per persistence batch); the reader scans frame-by-frame instead of assuming a single frame. One damaged frame costs only its own rows.
 - Session artifacts are **versioned format generations** — `session.jsonl.zstd` is the released v0 root, `session.vN.jsonl.zstd` a later one, and DSH always writes and reads the highest generation present in a session directory. The reader therefore selects the **highest canonical generation per session** (never the plain v0 file alone, and never more than one file per session): a lower generation stops at that session's migration point, while reading two of them would double-count.
 - `assistant/message` and `assistant/chunk` events report the **same usage numbers for the same (turn, step)**; the reader de-duplicates by (turn, step) so totals are not double-counted.
@@ -105,7 +106,8 @@ Implementation notes worth knowing:
 ## Development
 
 ```sh
-npm test                       # unit tests (frame scan / decode / dedup / 30-day window)
+npm test                       # unit tests (frame scan / generation pick / dedup /
+                               #   worker service / cache / non-blocking scan)
 npm run test:client-boot       # boot the real client bundle in Node against mock slots
 npm run test:standalone        # in-process E2E: real cordis + real API + real logs
                               #   (needs a local DSH install with @deepseek-ai packages
@@ -123,6 +125,33 @@ npm run verify -- 3080 <token> # post-restart check against a running dsh web
 - `scripts/verify-install.mjs` — post-restart check: token exchange, stats/balance routes, materialized client row, combined bundle contents. On dsh >= 0.1.5 it needs `<port> <token>`.
 
 The two `.ps1` helpers live in the git checkout only; `verify-install.mjs` is published in the npm package as well.
+
+## Changelog
+
+### 0.1.4
+
+- The session scan now runs in a **worker thread** (with a 15 s result cache and de-duplication of concurrent scans), so the panel no longer blocks the harness event loop. Previously every panel open stalled the whole web server for seconds — long enough that `dsh-remote`'s 2 s bridge watchdog declared the harness offline and restarted the remote tunnel on each click.
+- `/api/dsh-usage/stats?fresh=1` bypasses the cache; the panel's refresh button sends it, while simply reopening the panel reuses a recent scan.
+- Balance and usage history are now fetched in parallel.
+
+### 0.1.3
+
+- Read the **highest session format generation** (`session.vN.jsonl.zstd`), not only the released v0 root. A migrated session's v0 file stops at its migration point, so today's usage read as 0 and history under-counted by roughly 11%.
+- A damaged zstd frame now costs only its own rows instead of the whole session's history.
+
+### 0.1.2
+
+- Adapt to dsh 0.1.5: process-token fence, combined client-bundle request, install paths containing spaces.
+- Route registrations are wrapped in `ctx.effect`, so unload/reload removes them instead of leaving zombie handlers.
+
+### 0.1.1
+
+- Restore the `/api/dsh-usage/stats` client request (the path had been over-renamed).
+- Full-width footer trigger while the sidebar is expanded.
+
+### 0.1.0
+
+- First release: official balance + token usage history in the sidebar.
 
 ## License
 

@@ -50,7 +50,7 @@ node scripts/verify-install.mjs 3080 XXXXXXXX
 ### 其他安装方式
 
 - **GitHub**：`dsh plugin --profile web add github:lurejewel/dsh-usage-plugin`
-- **Release tarball**：`dsh plugin --profile web add https://github.com/lurejewel/dsh-usage-plugin/archive/refs/tags/v0.1.3.tar.gz`
+- **Release tarball**：`dsh plugin --profile web add https://github.com/lurejewel/dsh-usage-plugin/archive/refs/tags/v0.1.4.tar.gz`
 - **本地开发**：在本仓库目录内执行安装命令，但**路径必须带引号**——`dsh plugin` 把参数经 shell 转发给 pnpm 时不加引号，含空格的路径会被拆成多个 spec：`D:\Software\DeepSeek Harness\dsh-usage-plugin` 会变成 `link:D:/Software/DeepSeek` 加一个假依赖 `Harness\dsh-usage-plugin`，并让插件从 `dsh.profile.bundles` 里消失：
 
 ```sh
@@ -86,10 +86,11 @@ lib/usage-history.js  会话日志读取器（zstd 多帧扫描 + 按步去重 +
 ```
 
 - `GET /api/dsh-usage/balance` — 实时官方余额（服务端发起请求，Key 不出服务器）。
-- `GET /api/dsh-usage/stats?days=N` — 余额 + 用量历史；`N` 默认 7，范围 1–90。
+- `GET /api/dsh-usage/stats?days=N&fresh=1` — 余额 + 用量历史；`N` 默认 7，范围 1–90。`fresh=1` 跳过短期结果缓存（面板的刷新按钮会带上）。
 
 值得了解的实现细节：
 
+- **会话扫描跑在 worker 线程里**（`usage-service.js`），绝不在服务器事件循环上。它要读取并解压全部会话产物——历史大时是数秒的同步工作——内联执行会把整个 harness Web 服务卡住。这不仅是「慢」：任何靠 HTTP 健康探测判断服务器死活的组件都会把它当成宕机。（`dsh-remote` 的 bridge 守护用 **2 秒**超时探测 `http://127.0.0.1:3080/`，超时就杀掉隧道——所以内联扫描会让你每次点用量面板都把远程 bridge 杀掉重启一次。）结果缓存 15 秒，并发请求共用同一次扫描。
 - DSH 会话日志（`session.<代>.jsonl.zstd`）是**多个独立 zstd 帧拼接**（每次持久化一批事件一帧）；读取器逐帧扫描，而不是假定单帧。单个帧损坏只丢它自己的行，不影响整份历史。
 - 会话产物是**带版本的格式代**：`session.jsonl.zstd` 是已发布的 v0 根，`session.vN.jsonl.zstd` 是更晚的代；DSH 始终写入并读取会话目录里**数值最高**的那一代。因此读取器按会话目录只取**最高的规范代**：读低代会漏掉该会话迁移之后追加的全部事件，而同时读两代又会重复计数。
 - `assistant/message` 与 `assistant/chunk` 事件会对**同一个 (turn, step) 重复上报相同数值**；读取器按 (turn, step) 去重，避免总量翻倍。
@@ -105,7 +106,8 @@ lib/usage-history.js  会话日志读取器（zstd 多帧扫描 + 按步去重 +
 ## 开发
 
 ```sh
-npm test                       # 单元测试（帧扫描 / 解码 / 去重 / 30 天窗口）
+npm test                       # 单元测试（帧扫描 / 代选择 / 去重 /
+                               #   worker 服务 / 缓存 / 扫描不阻塞事件循环）
 npm run test:client-boot       # 在 Node 中用 mock slots 启动真实 client bundle
 npm run test:standalone        # 进程内 E2E：真实 cordis + 真实接口 + 真实日志
                               #   （需要本机 DSH 安装：$DSH_HOME/profiles/node_modules
@@ -122,6 +124,33 @@ npm run verify -- 3080 <token> # 针对正在运行的 dsh web 做安装后自�
 - `scripts/verify-install.mjs` — 重启后自检：令牌换 cookie、stats/balance 路由、客户端行是否物化、合并 bundle 内容。dsh >= 0.1.5 下需要 `<port> <token>`。
 
 两个 `.ps1` 只在 git 仓库里；`verify-install.mjs` 同时随 npm 包发布。
+
+## 变更记录
+
+### 0.1.4
+
+- 会话扫描改为跑在 **worker 线程**（外加 15 秒结果缓存与并发扫描合并），面板不再阻塞 harness 的事件循环。此前每打开一次面板都会把整个 Web 服务卡住数秒——长到足以让 `dsh-remote` 的 2 秒 bridge 看门狗判定 harness 离线，从而每次点击都重启一次远程隧道。
+- `/api/dsh-usage/stats?fresh=1` 跳过缓存；面板的刷新按钮会带上它，而单纯重新打开面板则复用最近一次扫描结果。
+- 余额与用量历史改为并行请求。
+
+### 0.1.3
+
+- 改为读取**最高的会话格式代**（`session.vN.jsonl.zstd`），不再只读已发布的 v0 根文件。被迁移过的会话，其 v0 文件停在迁移点，导致当天用量显示为 0、历史总量少算约 11%。
+- 单个 zstd 帧损坏现在只丢它自己的行，不再丢掉整个会话的历史。
+
+### 0.1.2
+
+- 适配 dsh 0.1.5：进程令牌栅栏、客户端 bundle 合并请求、含空格的安装路径。
+- 路由注册包进 `ctx.effect`，卸载/热重载时会移除注册，而不是留下僵尸处理器。
+
+### 0.1.1
+
+- 修正 `/api/dsh-usage/stats` 的客户端请求路径（此前被过度改名）。
+- 侧边栏展开时用量按钮改为整行宽版。
+
+### 0.1.0
+
+- 首个版本：侧边栏展示官方余额 + token 用量历史。
 
 ## License
 
