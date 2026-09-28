@@ -50,7 +50,7 @@ The verifier ships with the package, so an npm install can run it from `~/.dsh/p
 ### Alternatives
 
 - **From GitHub**: `dsh plugin --profile web add github:lurejewel/dsh-usage-plugin`
-- **From a release tarball**: `dsh plugin --profile web add https://github.com/lurejewel/dsh-usage-plugin/archive/refs/tags/v0.1.4.tar.gz`
+- **From a release tarball**: `dsh plugin --profile web add https://github.com/lurejewel/dsh-usage-plugin/archive/refs/tags/v0.1.5.tar.gz`
 - **From a local checkout** (development): run the same command from inside this repo. Quote the path: `dsh plugin` forwards its arguments to pnpm through a shell without quoting them, so an unquoted path containing spaces is split into several package specs — `D:\Software\DeepSeek Harness\dsh-usage-plugin` becomes `link:D:/Software/DeepSeek` plus a phantom `Harness\dsh-usage-plugin` dependency, and the plugin is dropped from `dsh.profile.bundles`:
 
 ```sh
@@ -127,6 +127,12 @@ npm run verify -- 3080 <token> # post-restart check against a running dsh web
 The two `.ps1` helpers live in the git checkout only; `verify-install.mjs` is published in the npm package as well.
 
 ## Changelog
+
+### 0.1.5
+
+- Fixed the sidebar entry disappearing on dsh 0.1.7: the host renamed its icon exports from size suffixes to stroke-weight suffixes (`IconDataOutline16` → `IconDataOutlineRegular`). `createElement(undefined)` throws while the slot renders, so the whole button vanished while the routes, the boot manifest and the served bundle all still looked healthy. Icons now resolve through a candidate list with a built-in fallback glyph, so the next rename degrades instead of blanking the entry.
+- `dsh.client.inject` no longer names `@deepseek-ai/dsh-client-runtime` (which 0.1.7 does not ship) and now declares `dsh-client-ui-sidebar`, the owner of the slot this plugin renders into.
+- `test/client-boot.test.mjs` now renders the components against the **real** primitives export list read from the installed host, instead of a hand-written mock. The mock listed the old icon name, which is exactly why the rename slipped through.
 
 ### 0.1.4
 

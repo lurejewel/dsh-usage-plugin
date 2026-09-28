@@ -10,7 +10,9 @@
 const targetPort = Number(process.argv[2] || 3080);
 const token = process.argv[3] || process.env.DSH_WEB_TOKEN || '';
 const base = `http://127.0.0.1:${targetPort}`;
-const COMBINED = /\/plugins\/\?\?[^"'\s]+/g;
+// 0.1.7-rc.2 起 boot graph 里的 bundle URL 由绝对路径改为相对路径
+// ("/plugins/??…" -> "plugins/??…")，浏览器按文档 base 解析。这里两种都接受。
+const COMBINED = /plugins\/\?\?[^"'\s]+/g;
 
 console.log(`verify dsh-usage on ${base}\n`);
 
@@ -59,7 +61,8 @@ async function pluginBundleUrl() {
   if (combined.length === 0) throw new Error('首页没有 /plugins/?? 合并清单');
   const hit = combined.find((u) => u.includes('dsh-usage-plugin/client.js'));
   if (!hit) throw new Error('合并清单里没有 dsh-usage-plugin/client.js —— loader 未挂载该插件行');
-  return hit.replaceAll('&amp;', '&');
+  const rel = hit.replace(/^["']/, '').replaceAll('&amp;', '&');
+  return rel.startsWith('/') ? rel : '/' + rel;
 }
 
 await check('stats route 200 + 真实数据', async () => {

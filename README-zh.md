@@ -50,7 +50,7 @@ node scripts/verify-install.mjs 3080 XXXXXXXX
 ### 其他安装方式
 
 - **GitHub**：`dsh plugin --profile web add github:lurejewel/dsh-usage-plugin`
-- **Release tarball**：`dsh plugin --profile web add https://github.com/lurejewel/dsh-usage-plugin/archive/refs/tags/v0.1.4.tar.gz`
+- **Release tarball**：`dsh plugin --profile web add https://github.com/lurejewel/dsh-usage-plugin/archive/refs/tags/v0.1.5.tar.gz`
 - **本地开发**：在本仓库目录内执行安装命令，但**路径必须带引号**——`dsh plugin` 把参数经 shell 转发给 pnpm 时不加引号，含空格的路径会被拆成多个 spec：`D:\Software\DeepSeek Harness\dsh-usage-plugin` 会变成 `link:D:/Software/DeepSeek` 加一个假依赖 `Harness\dsh-usage-plugin`，并让插件从 `dsh.profile.bundles` 里消失：
 
 ```sh
@@ -126,6 +126,12 @@ npm run verify -- 3080 <token> # 针对正在运行的 dsh web 做安装后自�
 两个 `.ps1` 只在 git 仓库里；`verify-install.mjs` 同时随 npm 包发布。
 
 ## 变更记录
+
+### 0.1.5
+
+- 修复 dsh 0.1.7 下侧边栏入口消失：宿主把图标导出从「尺寸后缀」改成了「描边粗细后缀」（`IconDataOutline16` → `IconDataOutlineRegular`）。`createElement(undefined)` 会在插槽渲染时抛错，于是整个按钮消失——而路由、boot manifest、分发的 bundle 看起来全都正常。现在图标按候选名单解析并内置兜底图形，下次改名只会降级，不会再把入口抹掉。
+- `dsh.client.inject` 不再声明 0.1.7 未随附的 `@deepseek-ai/dsh-client-runtime`，并补上本插件所渲染插槽的属主 `dsh-client-ui-sidebar`。
+- `test/client-boot.test.mjs` 改为读取**本机宿主真实的** primitives 导出表并渲染组件，而不再用手写 mock——那个 mock 里写死的正是旧图标名，这也正是改名能溜过去的原因。
 
 ### 0.1.4
 
