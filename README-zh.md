@@ -11,6 +11,7 @@
 - **官方余额** — 使用 DSH 已有的 API Key（credentials 中的 `DEEPSEEK_API_KEY`）实时查询 `api.deepseek.com/user/balance`，Key 绝不进入浏览器。
 - **用量历史** — 读取 `$DSH_HOME/sessions` 会话日志，按天聚合输入 / 输出 / 缓存 token（今日、总量、日均、缓存命中率）。
 - **侧边栏集成** — 注册 `sidebar.footer.action` 触发器与 `shell.overlay` 模态弹窗；样式跟随 DSH 设计令牌（深浅色主题自动适配）。
+- **一键充值** — 面板底部「刷新」左侧的「充值」按钮直接在新标签页打开官方充值页（<https://platform.deepseek.com/top_up>）。
 - **零负担** — 无守护进程、无配置、无数据库，数据全部来自你正在运行的同一套 DSH。
 
 ## 环境要求
@@ -50,7 +51,7 @@ node scripts/verify-install.mjs 3080 XXXXXXXX
 ### 其他安装方式
 
 - **GitHub**：`dsh plugin --profile web add github:lurejewel/dsh-usage-plugin`
-- **Release tarball**：`dsh plugin --profile web add https://github.com/lurejewel/dsh-usage-plugin/archive/refs/tags/v0.1.5.tar.gz`
+- **Release tarball**：`dsh plugin --profile web add https://github.com/lurejewel/dsh-usage-plugin/archive/refs/tags/v0.1.6.tar.gz`
 - **本地开发**：在本仓库目录内执行安装命令，但**路径必须带引号**——`dsh plugin` 把参数经 shell 转发给 pnpm 时不加引号，含空格的路径会被拆成多个 spec：`D:\Software\DeepSeek Harness\dsh-usage-plugin` 会变成 `link:D:/Software/DeepSeek` 加一个假依赖 `Harness\dsh-usage-plugin`，并让插件从 `dsh.profile.bundles` 里消失：
 
 ```sh
@@ -126,6 +127,11 @@ npm run verify -- 3080 <token> # 针对正在运行的 dsh web 做安装后自�
 两个 `.ps1` 只在 git 仓库里；`verify-install.mjs` 同时随 npm 包发布。
 
 ## 变更记录
+
+### 0.1.6
+
+- 面板底部新增**充值**按钮（在「刷新」左侧），在新标签页打开官方充值页 <https://platform.deepseek.com/top_up>。它是普通链接（`<a>`），所以中键点击、复制链接地址都照常可用，文案走 locale 服务。
+- `peerDependencies` 补上本插件实际消费的客户端包（`dsh-client-ui-primitives`、`dsh-client-ui-slots`、`dsh-client-locale`），这样将来遇到未验证过的宿主版本，安装时就会被标记出来。
 
 ### 0.1.5
 

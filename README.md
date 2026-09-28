@@ -11,6 +11,7 @@ A trigger button appears at the bottom of the left sidebar, above Settings — f
 - **Official balance** — live query of `api.deepseek.com/user/balance` using the API key DSH already has (`DEEPSEEK_API_KEY` from your credentials), never stored in the browser.
 - **Token usage history** — reads your `$DSH_HOME/sessions` logs and aggregates input / output / cache tokens per day (today, totals, daily average, cache hit rate).
 - **Sidebar integration** — registers a `sidebar.footer.action` trigger and a `shell.overlay` modal; layout follows the DSH design tokens (light/dark themes included).
+- **Top up in one click** — a 充值 / Top up button beside Refresh opens the official billing page (<https://platform.deepseek.com/top_up>) in a new tab.
 - **Zero footprint** — no daemon, no config, no database; data comes from the same DSH installation you already run.
 
 ## Requirements
@@ -50,7 +51,7 @@ The verifier ships with the package, so an npm install can run it from `~/.dsh/p
 ### Alternatives
 
 - **From GitHub**: `dsh plugin --profile web add github:lurejewel/dsh-usage-plugin`
-- **From a release tarball**: `dsh plugin --profile web add https://github.com/lurejewel/dsh-usage-plugin/archive/refs/tags/v0.1.5.tar.gz`
+- **From a release tarball**: `dsh plugin --profile web add https://github.com/lurejewel/dsh-usage-plugin/archive/refs/tags/v0.1.6.tar.gz`
 - **From a local checkout** (development): run the same command from inside this repo. Quote the path: `dsh plugin` forwards its arguments to pnpm through a shell without quoting them, so an unquoted path containing spaces is split into several package specs — `D:\Software\DeepSeek Harness\dsh-usage-plugin` becomes `link:D:/Software/DeepSeek` plus a phantom `Harness\dsh-usage-plugin` dependency, and the plugin is dropped from `dsh.profile.bundles`:
 
 ```sh
@@ -127,6 +128,11 @@ npm run verify -- 3080 <token> # post-restart check against a running dsh web
 The two `.ps1` helpers live in the git checkout only; `verify-install.mjs` is published in the npm package as well.
 
 ## Changelog
+
+### 0.1.6
+
+- The panel footer now has a **Top up** button (充值) to the left of Refresh, opening the official billing page <https://platform.deepseek.com/top_up> in a new tab. It is a plain anchor, so middle-click and copy-link work normally, and its label goes through the locale service.
+- `peerDependencies` now also declares the client-side packages this plugin consumes (`dsh-client-ui-primitives`, `dsh-client-ui-slots`, `dsh-client-locale`), so a future host version the plugin was not validated against is flagged at install time.
 
 ### 0.1.5
 

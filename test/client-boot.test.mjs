@@ -64,12 +64,17 @@ globalThis.window = { __ModuleLoader__: { load: (spec) => modules.set(spec.id, s
 // type exactly like React does — that throw is the failure mode under test.
 const reactShim = {
   createElement: (type, props, ...children) => {
-    const kids = children.length === 0 ? undefined : children.length === 1 ? children[0] : children;
     if (type === undefined || type === null) {
       throw new Error('React.createElement: type is invalid (undefined/null) — the host renamed or removed an export');
     }
-    if (typeof type === 'function') return type({ ...(props || {}), children: kids });
-    return { type, props: { ...(props || {}), children: kids } };
+    // Mirror React: varargs children win over props.children, but props.children
+    // survives when none are passed. (This bundle always passes them inside
+    // props, so clobbering them here would hide whole subtrees from the checks.)
+    const merged = { ...(props || {}) };
+    if (children.length === 1) merged.children = children[0];
+    else if (children.length > 1) merged.children = children;
+    if (typeof type === 'function') return type(merged);
+    return { type, props: merged };
   },
   useState: (init) => [typeof init === 'function' ? init() : init, () => {}],
   useEffect: () => {},
@@ -82,7 +87,9 @@ const reactShim = {
 // ---------- primitives shim: only what the host really exports ----------
 const missingExports = [];
 const usedExports = new Set();
-const stub = (name) => (props) => ({ $stub: name, children: props && props.children });
+// Keep the whole props object (not just children): assertions below inspect
+// href/target on the top-up link and the footer's child order.
+const stub = (name) => (props) => ({ $stub: name, props: props || {} });
 const baseShim = { Tooltip: stub('Tooltip'), Modal: stub('Modal') };
 const primitivesShim = new Proxy(baseShim, {
   get(target, key) {
@@ -156,6 +163,37 @@ check('UsagePanel renders', () => {
   const tree = bundleExports.UsagePanel({ t: (key) => key });
   if (tree === undefined) throw new Error('panel rendered nothing');
   void renderToText(tree);
+});
+
+// ---- panel footer: top-up link beside refresh -------------------------------
+
+/** Every rendered node, walking children and element-valued props (footer, …). */
+function walk(node, out = []) {
+  if (Array.isArray(node)) { for (const child of node) walk(child, out); return out; }
+  if (node === null || typeof node !== 'object') return out;
+  out.push(node);
+  for (const value of Object.values(node.props || {})) walk(value, out);
+  return out;
+}
+
+check('footer offers a top-up link that opens the billing page in a new tab', () => {
+  const nodes = walk(bundleExports.UsagePanel({ t: (key) => key }));
+  const link = nodes.find((n) => n.type === 'a' && n.props?.href === 'https://platform.deepseek.com/top_up');
+  if (!link) throw new Error('no anchor pointing at https://platform.deepseek.com/top_up');
+  if (link.props.target !== '_blank') throw new Error('top-up link must open in a new tab (target=_blank)');
+  if (!String(link.props.rel || '').includes('noopener')) throw new Error('top-up link needs rel="noopener noreferrer"');
+  // The label must come from the locale service, not a hardcoded string.
+  if (link.props.children?.[1] !== 'topup') throw new Error('label is not the localized "topup" key');
+});
+
+check('top-up link sits to the LEFT of the refresh button', () => {
+  const nodes = walk(bundleExports.UsagePanel({ t: (key) => key }));
+  const actions = nodes.find((n) => n.props?.className === 'dshu-foot-actions');
+  if (!actions) throw new Error('no .dshu-foot-actions group in the footer');
+  const kids = actions.props.children;
+  if (!Array.isArray(kids) || kids.length !== 2) throw new Error('expected exactly [top-up, refresh], got ' + (Array.isArray(kids) ? kids.length : typeof kids));
+  if (kids[0].type !== 'a') throw new Error('first footer action should be the top-up link');
+  if (kids[1].type !== 'button' || typeof kids[1].props.onClick !== 'function') throw new Error('second footer action should be the refresh button');
 });
 
 if (realExports !== null) {
